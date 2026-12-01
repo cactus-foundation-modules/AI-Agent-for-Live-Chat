@@ -470,6 +470,49 @@ suite('ai-agent-for-live-chat SQL, against a real Postgres', () => {
       expect(Array.isArray(await products.listTopCategories())).toBe(true)
     })
 
+    it('gives the shop\'s published bulk price, and only while the shop runs it', async () => {
+      // The black desk carries £9 of its £249 for shop's order-size deduction,
+      // and its supplier takes it off from £1,000 of offer items.
+      await client.query(`UPDATE "shp_products" SET "supplier" = 'Acme Desks', "order_size_deduction" = 9 WHERE "id" = $1`, [blackId])
+      await client.query(`INSERT INTO "shp_suppliers" ("name", "order_size_deduction_threshold") VALUES ('Acme Desks', 1000)`)
+      const switchTo = async (on: boolean): Promise<void> => {
+        await client.query(
+          `INSERT INTO "shp_settings" ("id", "config") VALUES ('singleton', $1::jsonb)
+           ON CONFLICT ("id") DO UPDATE SET "config" = "shp_settings"."config" || EXCLUDED."config"`,
+          [JSON.stringify({ orderSizeDeductionEnabled: on })],
+        )
+        ;(await import('@/modules/shop/lib/config')).invalidateShopConfigCache()
+      }
+      await switchTo(true)
+      try {
+        // £240 each once it is off; five come to £1,200, over the £1,000.
+        const five = await products.getProductDetail(deskId, 'black', 5)
+        expect(five?.orderSizeOffer).toMatchObject({
+          appliesTo: 'this item',
+          price: '£240',
+          insteadOf: '£249',
+          whenSpending: '£1000 or more on Acme Desks offer prices',
+          forQuantity: { quantity: 5, total: '£1200', reachesIt: true, shortBy: null },
+        })
+        expect(five?.matchingVariations?.[0]?.orderSizeOffer?.price).toBe('£240')
+        expect(five?.priceNote).toContain('orderSizeOffer')
+        // Two fall short, by what the third would add.
+        expect((await products.getProductDetail(deskId, 'black', 2))?.orderSizeOffer?.forQuantity).toEqual({ quantity: 2, total: '£480', reachesIt: false, shortBy: '£520' })
+        // Before an option is chosen, the listing says so across its options.
+        expect((await products.getProductDetail(deskId))?.orderSizeOffer).toMatchObject({ appliesTo: 'every option', price: '£240' })
+        // A product carrying none says nothing.
+        expect((await products.getProductDetail('mat'))?.orderSizeOffer).toBeNull()
+
+        await switchTo(false)
+        const off = await products.getProductDetail(deskId, 'black', 5)
+        expect(off?.orderSizeOffer).toBeNull()
+        expect(off?.matchingVariations?.[0]?.orderSizeOffer).toBeNull()
+        expect(off?.priceNote).not.toContain('orderSizeOffer')
+      } finally {
+        await switchTo(false)
+      }
+    })
+
     it('reads FAQs, pages, payment methods and delivery to a postcode', async () => {
       expect((await faqs.lookupFaqs({ category: 'desks', collection: null, query: 'returns' })).ok).toBe(true)
       expect(Array.isArray((await siteContent.searchPages('returns')).passages)).toBe(true)

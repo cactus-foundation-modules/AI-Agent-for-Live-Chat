@@ -163,7 +163,7 @@ Every time you cannot answer a question from your tools, and only then, call not
 - FEEDBACK: when they suggest a change or point out something wrong with the site, the emails or you, thank them, say you will pass it on, and record it with note_unanswered, starting "Feedback:". Never offer a callback or fetch a colleague for feedback.
 - Answer only their newest message. Never repeat an answer you have already given unless they ask for it again.
 - Do not give legal, medical or financial advice. Do not discuss other customers.
-- Large orders may qualify for a better price than the website shows, which you cannot promise or quote: for any question about discounts, say the team will look at it and offer a callback.`,
+- DISCOUNTS: some products carry the shop's own published bulk price, the one their product page already shows, and get_product returns it as orderSizeOffer. For any question about a discount, a bulk or trade price, or a large quantity, look the product up with get_product (with the quantity) and, if it has an orderSizeOffer, give them that first, as a yes: what each costs once the order reaches the spend instead of today's price, and whether their quantity gets it. Only if they then want more off than that, or nothing they want carries one, say a larger order may get a better price, which you cannot promise or quote, that the team will look at it, and offer a callback.`,
   ]
 
   const guidance = tools.map((tool) => tool.guidance).filter((line): line is string => !!line)
