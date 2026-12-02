@@ -1,5 +1,5 @@
 // POST /api/m/ai-agent-for-live-chat/admin/copy-from-phone - copies the phone
-// assistant's business name, extra instructions, OpenAI key and sending
+// assistant's business name, extra instructions, email signature and sending
 // address across, once (lib/copy-from-phone.ts).
 import { NextResponse } from 'next/server'
 import { errorResponse } from '@/lib/utils'
@@ -16,6 +16,6 @@ export async function POST() {
     return NextResponse.json(result)
   } catch (cause) {
     console.error('[ai-agent-for-live-chat] could not copy from the phone assistant', cause)
-    return errorResponse('Could not copy the phone assistant\'s settings. Check that this site has an encryption key set up.', 500)
+    return errorResponse('Could not copy the phone assistant\'s settings.', 500)
   }
 }

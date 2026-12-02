@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/db/prisma'
-import { encryptSecret, tryDecryptSecret } from '@/lib/crypto/secrets'
+import { listAiKeys } from '@/modules/ai/lib/keys'
 import type { Mode } from './constants'
 import {
   DEFAULT_MODEL,
@@ -7,6 +7,7 @@ import {
   cleanAssistantName,
   settingsFromRow,
   type AiChatSettings,
+  type ResolvedOpenAiKey,
 } from './settings-model'
 
 // ---------------------------------------------------------------------------
@@ -29,10 +30,23 @@ async function readRow(): Promise<Row | null> {
   return rows[0] ?? null
 }
 
+/** The OpenAI key, from the AI module (env var first, then the one saved
+ *  there). A failure to read it is logged and treated as no key, which the
+ *  responder already handles by asking for a colleague. */
+async function resolveOpenAiKey(): Promise<ResolvedOpenAiKey> {
+  try {
+    const primary = (await listAiKeys('openai')).find((entry) => entry.apiKey)
+    return { apiKey: primary?.apiKey ?? null, fromEnv: primary?.fromEnv === true }
+  } catch (cause) {
+    console.error('[ai-agent-for-live-chat] could not read the OpenAI key from the AI module', cause)
+    return { apiKey: null, fromEnv: false }
+  }
+}
+
 /** Straight from the database. For the settings screen and anything about to
  *  spend money; the responder's quick answers use getCachedSettings. */
 export async function getSettings(): Promise<AiChatSettings> {
-  const value = settingsFromRow(await readRow(), tryDecryptSecret)
+  const value = settingsFromRow(...(await Promise.all([readRow(), resolveOpenAiKey()])))
   cached = { at: Date.now(), value }
   return value
 }
@@ -62,8 +76,6 @@ export type SettingsPatch = {
   language?: string
   handoverWaitSeconds?: number
   model?: string
-  openaiApiKey?: string
-  clearOpenaiApiKey?: boolean
 }
 
 /** Written a column at a time: every value is optional, and a template literal
@@ -98,12 +110,6 @@ export async function updateSettings(patch: SettingsPatch): Promise<void> {
     if (patch.model !== undefined) {
       await prisma.$executeRaw`UPDATE "aichat_settings" SET "model" = ${patch.model.trim() || DEFAULT_MODEL} WHERE "id" = 'singleton'`
     }
-    if (patch.clearOpenaiApiKey) {
-      await prisma.$executeRaw`UPDATE "aichat_settings" SET "openai_api_key_encrypted" = NULL WHERE "id" = 'singleton'`
-    } else if (patch.openaiApiKey) {
-      const encrypted = encryptSecret(patch.openaiApiKey.trim())
-      await prisma.$executeRaw`UPDATE "aichat_settings" SET "openai_api_key_encrypted" = ${encrypted} WHERE "id" = 'singleton'`
-    }
     await prisma.$executeRaw`UPDATE "aichat_settings" SET "updated_at" = CURRENT_TIMESTAMP WHERE "id" = 'singleton'`
   } finally {
     invalidateSettings()
@@ -111,8 +117,8 @@ export async function updateSettings(patch: SettingsPatch): Promise<void> {
 }
 
 /** What "Copy from phone assistant" writes, as one statement so a copy is
- *  never half made. `encryptedKey` null leaves the saved key alone. */
-export async function saveCopiedSettings(input: { businessName: string; extraInstructions: string; emailSignature: string | null; encryptedKey: string | null }): Promise<void> {
+ *  never half made. */
+export async function saveCopiedSettings(input: { businessName: string; extraInstructions: string; emailSignature: string | null }): Promise<void> {
   await ensureRow()
   try {
     await prisma.$executeRaw`
@@ -120,7 +126,6 @@ export async function saveCopiedSettings(input: { businessName: string; extraIns
         "business_name" = ${input.businessName.trim()},
         "extra_instructions" = ${input.extraInstructions.trim()},
         "email_signature" = COALESCE(${input.emailSignature?.trim() ?? null}::text, "email_signature"),
-        "openai_api_key_encrypted" = COALESCE(${input.encryptedKey}::text, "openai_api_key_encrypted"),
         "copied_from_phone_at" = CURRENT_TIMESTAMP,
         "updated_at" = CURRENT_TIMESTAMP
       WHERE "id" = 'singleton'

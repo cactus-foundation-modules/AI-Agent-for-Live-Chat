@@ -33,16 +33,15 @@ It only ever calls itself a digital assistant, never a person, and its messages 
 
 ## Setting it up
 
-1. Install it (it needs Live Chat, the shop and the Unified Inbox).
-2. Settings > AI Agent for Live Chat > Assistant: paste an OpenAI key (or set `OPENAI_API_KEY` on the site's hosting), choose a name, and fill in your business name and any extra instructions. A site that already uses the AI Call Answering module can press **Copy from phone assistant** to bring its business name, instructions, key and sending address across in one go.
+1. Install it (it needs Live Chat, the shop, the Unified Inbox and the AI module, which holds the site's AI keys, so install that first).
+2. The OpenAI key lives in the AI module: Settings > AI > API keys. A key this site already had (here, or in the AI Call Answering module) is carried across when the AI module is installed, so nobody pastes it twice. Then Settings > AI Agent for Live Chat > Assistant: the OpenAI box shows whether a key is set and links to AI settings. Choose a name, and fill in your business name and any extra instructions. A site that already uses the AI Call Answering module can press **Copy from phone assistant** to bring its business name, instructions, signature and sending address across in one go.
 3. Set the mode to **Staff only** and try it: on the site, press the eye in the Live Chat bubble to see the chat as a visitor does, and write in. Then **On**.
 
 ## Environment
 
 | Name | Required | What for |
 | --- | --- | --- |
-| `ENCRYPTION_KEY` | yes | Keeps a pasted OpenAI key encrypted. |
-| `OPENAI_API_KEY` | no | The OpenAI key, instead of pasting one. Wins over a pasted key. |
+| `ENCRYPTION_KEY` | yes | Keeps the AI module's saved keys encrypted. |
 | `CRON_SECRET` | no | Protects the two-minute hand-over sweep and the Monday unanswered notice. |
 
 ## Its tools

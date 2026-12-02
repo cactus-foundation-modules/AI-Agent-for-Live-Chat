@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { errorResponse } from '@/lib/utils'
+import { keyHint } from '@/modules/ai/lib/key-hint'
 import { requirePermission } from '@/modules/ai-agent-for-live-chat/lib/admin-auth'
 import { MESSAGE_LABEL, MODES, PERM_MANAGE } from '@/modules/ai-agent-for-live-chat/lib/constants'
 import { phoneAssistantInstalled } from '@/modules/ai-agent-for-live-chat/lib/copy-from-phone'
@@ -29,10 +30,11 @@ async function currentState() {
     language: settings.language,
     handoverWaitSeconds: settings.handoverWaitSeconds,
     model: settings.model,
-    // The key itself never goes back to the browser - only whether there is one.
+    // The key itself never goes back to the browser - only whether there is
+    // one, where it came from and how it ends. It is managed in the AI module.
     hasOpenaiApiKey: !!settings.openaiApiKey,
     openaiApiKeyFromEnv: settings.openaiApiKeyFromEnv,
-    hasSavedKey: settings.hasSavedKey,
+    openaiApiKeyHint: keyHint(settings.openaiApiKey),
     phoneAvailable,
     copiedFromPhoneAt: settings.copiedFromPhoneAt ? settings.copiedFromPhoneAt.toISOString() : null,
     messageLabel: MESSAGE_LABEL,
@@ -62,8 +64,6 @@ const FIELD_LABELS: Record<string, string> = {
   language: 'Language',
   handoverWaitSeconds: 'Hand-over wait',
   model: 'Thinking model',
-  openaiApiKey: 'OpenAI API key',
-  clearOpenaiApiKey: 'Clear OpenAI API key',
 }
 
 /** Spells out which field failed and why, instead of a blanket "did not make sense". */
@@ -92,8 +92,6 @@ const Body = z.object({
   language: z.string().trim().min(1).max(10).optional(),
   handoverWaitSeconds: z.number().int().min(HANDOVER_WAIT_MIN_SECONDS).max(HANDOVER_WAIT_MAX_SECONDS).optional(),
   model: z.string().trim().min(1).max(100).optional(),
-  openaiApiKey: z.string().trim().min(1).max(500).optional(),
-  clearOpenaiApiKey: z.boolean().optional(),
 }).strict()
 
 export async function PATCH(request: NextRequest) {
@@ -112,7 +110,7 @@ export async function PATCH(request: NextRequest) {
     await updateSettings(parsed.data)
   } catch (cause) {
     console.error('[ai-agent-for-live-chat] could not save settings', cause)
-    return errorResponse('Could not save those settings. Check that this site has an encryption key set up.', 500)
+    return errorResponse('Could not save those settings.', 500)
   }
   return NextResponse.json(await currentState())
 }

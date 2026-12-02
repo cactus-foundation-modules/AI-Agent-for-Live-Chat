@@ -3,8 +3,8 @@
 // "AI Agent for Live Chat" tab on the core admin settings page (settingsTabs
 // manifest entry), split into sub-tabs:
 //
-//   Assistant  - when it answers, who it is, how it thinks, its OpenAI key and
-//                the address its emails go out from
+//   Assistant  - when it answers, who it is, how it thinks, its OpenAI key
+//                status and the address its emails go out from
 //   Unanswered - questions it had no answer for, to tick off once dealt with
 //   Callbacks  - visitors waiting to be got back to
 //
@@ -38,7 +38,7 @@ type State = {
   model: string
   hasOpenaiApiKey: boolean
   openaiApiKeyFromEnv: boolean
-  hasSavedKey: boolean
+  openaiApiKeyHint: string | null
   phoneAvailable: boolean
   copiedFromPhoneAt: string | null
   messageLabel: string
@@ -61,7 +61,6 @@ type Draft = {
   language: string
   handoverWaitSeconds: number
   model: string
-  openaiApiKey: string
 }
 
 const MODE_CHOICES: ReadonlyArray<{ id: Mode; label: string; hint: string }> = [
@@ -88,9 +87,6 @@ function draftOf(state: State): Draft {
     language: state.language,
     handoverWaitSeconds: state.handoverWaitSeconds,
     model: state.model,
-    // Never seeded from the server: the key is not sent back, and an empty box
-    // means "leave whatever is saved alone".
-    openaiApiKey: '',
   }
 }
 
@@ -171,14 +167,11 @@ function AssistantSection() {
       handoverWaitSeconds: draft.handoverWaitSeconds,
       model: draft.model,
     }
-    if (draft.openaiApiKey.trim()) body.openaiApiKey = draft.openaiApiKey.trim()
     return (await patch(body)) ? 'Saved.' : null
   })
 
-  const clearKey = () => run(async () => ((await patch({ clearOpenaiApiKey: true })) ? 'The saved key is removed.' : null))
-
   const copyFromPhone = () => run(async () => {
-    if (!window.confirm('Copy the phone assistant’s business name, extra instructions, email signature, OpenAI key and sending address over the ones here? After this the two are set separately.')) return null
+    if (!window.confirm('Copy the phone assistant’s business name, extra instructions, email signature and sending address over the ones here? After this the two are set separately.')) return null
     const res = await fetch(COPY_API, { method: 'POST' })
     if (!res.ok) {
       setErr(await readError(res, 'Could not copy the phone assistant’s settings.'))
@@ -192,12 +185,10 @@ function AssistantSection() {
   const conflicts = findInstructionConflicts(draft.extraInstructions)
   const modeHint = MODE_CHOICES.find((m) => m.id === draft.mode)?.hint ?? ''
   const keyStatus = saved.openaiApiKeyFromEnv
-    ? 'The key is set on this site’s hosting (OPENAI_API_KEY).'
+    ? 'OpenAI key: set by an environment variable.'
     : saved.hasOpenaiApiKey
-      ? 'A key is saved.'
-      : saved.hasSavedKey
-        ? 'A key is saved but this site cannot read it (it was saved under another encryption key). Paste it again.'
-        : 'No key yet. Without one, every chat it takes is handed straight to a colleague.'
+      ? `OpenAI key: saved${saved.openaiApiKeyHint ? `, ending ${saved.openaiApiKeyHint}` : ''}.`
+      : 'OpenAI key: not set yet - add one in AI settings. Without one, every chat it takes is handed straight to a colleague.'
 
   return (
     <div>
@@ -280,7 +271,7 @@ function AssistantSection() {
                 Copy from phone assistant
               </button>
               <p className="field-hint">
-                Copies the business name, extra instructions, email signature, OpenAI key and sending address from AI Call Answering, once.
+                Copies the business name, extra instructions, email signature and sending address from AI Call Answering, once.
                 {saved.copiedFromPhoneAt ? ` Last copied ${new Date(saved.copiedFromPhoneAt).toLocaleString('en-GB')}.` : ''}
               </p>
             </div>
@@ -341,23 +332,10 @@ function AssistantSection() {
             </InfoTip>
           </div>
           <p className="field-hint"><strong>{keyStatus}</strong></p>
-          {!saved.openaiApiKeyFromEnv && (
-            <div className="field">
-              <label>OpenAI API key</label>
-              <input
-                type="password"
-                autoComplete="off"
-                value={draft.openaiApiKey}
-                placeholder={saved.hasSavedKey ? 'A key is saved. Type a new one to replace it.' : 'Paste your key here'}
-                onChange={(e) => set('openaiApiKey', e.target.value)}
-              />
-              {saved.hasSavedKey && (
-                <button type="button" className="btn btn-secondary" style={{ marginTop: '0.5rem' }} onClick={clearKey} disabled={busy}>
-                  Remove the saved key
-                </button>
-              )}
-            </div>
-          )}
+          <p className="field-hint">
+            The key is shared with every other AI feature on the site.{' '}
+            <a href="?tab=ai" style={{ color: 'var(--color-primary)' }}>Manage keys in AI settings</a>.
+          </p>
           <div className="field">
             <label>Thinking model</label>
             <select value={draft.model} style={{ maxWidth: '36rem' }} onChange={(e) => set('model', e.target.value)}>

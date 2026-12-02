@@ -2,8 +2,9 @@ import { isMode, type Mode } from './constants'
 
 // ---------------------------------------------------------------------------
 // The settings, as plain data: what a row turns into, what every value falls
-// back to, and which OpenAI key wins. Pure - no database, no crypto - so the
-// parsing and the env-first rule are pinned by tests. lib/settings.ts reads
+// back to. Pure - no database, no crypto - so the parsing is pinned by tests.
+// The OpenAI key is not read here: it lives in the AI module, and
+// lib/settings.ts resolves it and hands it in. lib/settings.ts reads
 // and writes the row.
 // ---------------------------------------------------------------------------
 
@@ -55,8 +56,6 @@ export type AiChatSettings = {
   model: string
   openaiApiKey: string | null
   openaiApiKeyFromEnv: boolean
-  /** Whether a key is saved on the row, whatever the env says. */
-  hasSavedKey: boolean
   copiedFromPhoneAt: Date | null
 }
 
@@ -72,7 +71,6 @@ export const DEFAULT_SETTINGS: AiChatSettings = {
   model: DEFAULT_MODEL,
   openaiApiKey: null,
   openaiApiKeyFromEnv: false,
-  hasSavedKey: false,
   copiedFromPhoneAt: null,
 }
 
@@ -97,23 +95,13 @@ export function languageName(language: string): string {
   return LANGUAGE_CHOICES.find((choice) => choice.id === language)?.label ?? 'English'
 }
 
-export function envOpenAiKey(env: Record<string, string | undefined> = process.env): string | null {
-  return str(env.OPENAI_API_KEY)
-}
+/** The OpenAI key as the AI module resolved it: null when there is none (or a
+ *  saved one this install cannot read), `fromEnv` when an environment variable
+ *  supplied it. */
+export type ResolvedOpenAiKey = { apiKey: string | null; fromEnv: boolean }
 
-/**
- * The row, as settings. `decrypt` turns the saved ciphertext into the key (or
- * null when it cannot be read - a restored backup carries ciphertext written
- * under another install's key). The env key wins, so rotating the env var can
- * never be shadowed by a stale row.
- */
-export function settingsFromRow(
-  row: Record<string, unknown> | null,
-  decrypt: (ciphertext: string | null) => string | null,
-  env: Record<string, string | undefined> = process.env,
-): AiChatSettings {
-  const fromEnv = envOpenAiKey(env)
-  const saved = str(row?.openai_api_key_encrypted)
+/** The row, as settings, with the OpenAI key the AI module resolved. */
+export function settingsFromRow(row: Record<string, unknown> | null, key: ResolvedOpenAiKey): AiChatSettings {
   return {
     mode: isMode(row?.mode) ? row.mode : 'off',
     aiFirst: row?.ai_first === true,
@@ -126,9 +114,8 @@ export function settingsFromRow(
       ? clampHandoverSeconds(row.handover_wait_seconds)
       : HANDOVER_WAIT_DEFAULT_SECONDS,
     model: str(row?.model) ?? DEFAULT_MODEL,
-    openaiApiKey: fromEnv ?? decrypt(saved),
-    openaiApiKeyFromEnv: !!fromEnv,
-    hasSavedKey: !!saved,
+    openaiApiKey: key.apiKey,
+    openaiApiKeyFromEnv: key.apiKey !== null && key.fromEnv,
     copiedFromPhoneAt: row?.copied_from_phone_at instanceof Date ? row.copied_from_phone_at : null,
   }
 }

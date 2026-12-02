@@ -119,6 +119,8 @@ suite('ai-agent-for-live-chat SQL, against a real Postgres', () => {
       for (const file of migrationFiles(name)) await client.query(readFileSync(file, 'utf8'))
     }
     for (const file of migrationFiles('chat')) await client.query(readFileSync(file, 'utf8'))
+    // The AI module holds the OpenAI key (ai_keys), read on every settings load.
+    for (const file of migrationFiles('ai')) await client.query(readFileSync(file, 'utf8'))
     for (const pass of [1, 2]) {
       for (const file of migrationFiles('ai-agent-for-live-chat')) {
         await client.query(readFileSync(file, 'utf8')).catch((err: unknown) => {
@@ -177,18 +179,28 @@ suite('ai-agent-for-live-chat SQL, against a real Postgres', () => {
     expect(s).toMatchObject({ mode: 'off', aiFirst: false, assistantName: 'Assistant', handoverWaitSeconds: 180, model: 'gpt-6-luna', openaiApiKey: null })
   })
 
-  it('round-trips every setting, the key encrypted at rest', async () => {
+  it('round-trips every setting', async () => {
     await settings.updateSettings({
       mode: 'on', aiFirst: true, assistantName: 'Charlie', businessName: 'Deskwell', extraInstructions: 'Be kind',
-      language: 'cy', handoverWaitSeconds: 240, model: 'gpt-6-sol', openaiApiKey: 'sk-test-key',
+      language: 'cy', handoverWaitSeconds: 240, model: 'gpt-6-sol',
     })
     const s = await settings.getSettings()
-    expect(s).toMatchObject({ mode: 'on', aiFirst: true, assistantName: 'Charlie', businessName: 'Deskwell', extraInstructions: 'Be kind', language: 'cy', handoverWaitSeconds: 240, model: 'gpt-6-sol', openaiApiKey: 'sk-test-key' })
-    const raw = await client.query<{ openai_api_key_encrypted: string }>('SELECT "openai_api_key_encrypted" FROM "aichat_settings"')
-    expect(raw.rows[0]?.openai_api_key_encrypted).not.toContain('sk-test-key')
-    await settings.updateSettings({ clearOpenaiApiKey: true })
-    expect((await settings.getSettings()).openaiApiKey).toBeNull()
+    expect(s).toMatchObject({ mode: 'on', aiFirst: true, assistantName: 'Charlie', businessName: 'Deskwell', extraInstructions: 'Be kind', language: 'cy', handoverWaitSeconds: 240, model: 'gpt-6-sol' })
     expect(await settings.getCachedSettings()).toMatchObject({ mode: 'on' })
+  })
+
+  it('reads the OpenAI key from the AI module, the environment first', async () => {
+    const { encryptSecret } = await import('@/lib/crypto/secrets')
+    await client.query(`INSERT INTO "ai_keys" ("provider", "api_key_encrypted") VALUES ('openai', $1)`, [encryptSecret('sk-test-key')])
+    expect(await settings.getSettings()).toMatchObject({ openaiApiKey: 'sk-test-key', openaiApiKeyFromEnv: false })
+    process.env.OPENAI_API_KEY = 'sk-env'
+    try {
+      expect(await settings.getSettings()).toMatchObject({ openaiApiKey: 'sk-env', openaiApiKeyFromEnv: true })
+    } finally {
+      delete process.env.OPENAI_API_KEY
+    }
+    await client.query(`DELETE FROM "ai_keys" WHERE "provider" = 'openai'`)
+    expect((await settings.getSettings()).openaiApiKey).toBeNull()
   })
 
   it('refuses a mode the CHECK does not know', async () => {
@@ -343,8 +355,8 @@ suite('ai-agent-for-live-chat SQL, against a real Postgres', () => {
     expect(await copy.copyFromPhoneAssistant()).toMatchObject({ copied: false })
 
     await client.query(`INSERT INTO "acall_settings" VALUES ('singleton', 'Deskwell Ltd', 'Open 9 to 5', $1)`, [encryptSecret('sk-phone')])
-    expect(await copy.copyFromPhoneAssistant()).toEqual({ copied: true, key: true, sender: true })
-    expect(await settings.getSettings()).toMatchObject({ businessName: 'Deskwell Ltd', extraInstructions: 'Open 9 to 5', openaiApiKey: 'sk-phone' })
+    expect(await copy.copyFromPhoneAssistant()).toEqual({ copied: true, sender: true })
+    expect(await settings.getSettings()).toMatchObject({ businessName: 'Deskwell Ltd', extraInstructions: 'Open 9 to 5' })
     expect((await settings.getSettings()).copiedFromPhoneAt).toBeInstanceOf(Date)
     expect(senders.setModuleSender).toHaveBeenCalledWith('ai-agent-for-live-chat', 'inbox-1')
   })

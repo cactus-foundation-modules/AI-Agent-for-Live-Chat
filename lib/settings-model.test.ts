@@ -7,32 +7,31 @@ import {
   HANDOVER_WAIT_MIN_SECONDS,
   clampHandoverSeconds,
   cleanAssistantName,
-  envOpenAiKey,
   settingsFromRow,
 } from './settings-model'
 
-const decrypt = (ciphertext: string | null) => (ciphertext ? `plain:${ciphertext}` : null)
+const noKey = { apiKey: null, fromEnv: false }
 
 describe('settingsFromRow', () => {
   it('gives the defaults with no row at all', () => {
-    expect(settingsFromRow(null, decrypt, {})).toEqual(DEFAULT_SETTINGS)
+    expect(settingsFromRow(null, noKey)).toEqual(DEFAULT_SETTINGS)
   })
 
   it('reads every column', () => {
     const copied = new Date('2026-11-20T10:00:00Z')
     const s = settingsFromRow({
       mode: 'on', ai_first: true, assistant_name: '  Charlie ', business_name: 'Deskwell', extra_instructions: ' Be kind ', email_signature: ' Charlie\nDeskwell ',
-      language: 'cy', handover_wait_seconds: 240, model: 'gpt-6-sol', openai_api_key_encrypted: 'abc', copied_from_phone_at: copied,
-    }, decrypt, {})
+      language: 'cy', handover_wait_seconds: 240, model: 'gpt-6-sol', copied_from_phone_at: copied,
+    }, { apiKey: 'sk-saved', fromEnv: false })
     expect(s).toEqual({
       mode: 'on', aiFirst: true, assistantName: 'Charlie', businessName: 'Deskwell', extraInstructions: 'Be kind', emailSignature: 'Charlie\nDeskwell',
-      language: 'cy', handoverWaitSeconds: 240, model: 'gpt-6-sol', openaiApiKey: 'plain:abc', openaiApiKeyFromEnv: false,
-      hasSavedKey: true, copiedFromPhoneAt: copied,
+      language: 'cy', handoverWaitSeconds: 240, model: 'gpt-6-sol', openaiApiKey: 'sk-saved', openaiApiKeyFromEnv: false,
+      copiedFromPhoneAt: copied,
     })
   })
 
   it('falls back on nonsense rather than trusting it', () => {
-    const s = settingsFromRow({ mode: 'sometimes', ai_first: 'yes', assistant_name: '   ', model: '', handover_wait_seconds: 5 }, decrypt, {})
+    const s = settingsFromRow({ mode: 'sometimes', ai_first: 'yes', assistant_name: '   ', model: '', handover_wait_seconds: 5 }, noKey)
     expect(s.mode).toBe('off')
     expect(s.aiFirst).toBe(false)
     expect(s.assistantName).toBe('Assistant')
@@ -40,22 +39,19 @@ describe('settingsFromRow', () => {
     expect(s.handoverWaitSeconds).toBe(HANDOVER_WAIT_MIN_SECONDS)
   })
 
-  it('lets the env key win over a saved one, and says so', () => {
-    const s = settingsFromRow({ openai_api_key_encrypted: 'abc' }, decrypt, { OPENAI_API_KEY: 'sk-env' })
+  it('says when the AI module found the key in the environment', () => {
+    const s = settingsFromRow({}, { apiKey: 'sk-env', fromEnv: true })
     expect(s.openaiApiKey).toBe('sk-env')
     expect(s.openaiApiKeyFromEnv).toBe(true)
-    expect(s.hasSavedKey).toBe(true)
   })
 
-  it('treats a saved key it cannot read as no key', () => {
-    const s = settingsFromRow({ openai_api_key_encrypted: 'from-another-site' }, () => null, {})
+  it('never reports an environment key when there is no key', () => {
+    expect(settingsFromRow({}, { apiKey: null, fromEnv: true }).openaiApiKeyFromEnv).toBe(false)
+  })
+
+  it('ignores a key left on the old column', () => {
+    const s = settingsFromRow({ openai_api_key_encrypted: 'old' }, noKey)
     expect(s.openaiApiKey).toBeNull()
-    expect(s.hasSavedKey).toBe(true)
-  })
-
-  it('ignores a blank env key', () => {
-    expect(envOpenAiKey({ OPENAI_API_KEY: '  ' })).toBeNull()
-    expect(envOpenAiKey({})).toBeNull()
   })
 })
 
