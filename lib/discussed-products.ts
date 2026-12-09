@@ -32,7 +32,8 @@ import { parsePicksRef } from './shop/partial-choice'
 // What the assistant actually SHOWED counts most. Learned on a live chat: asked
 // to "email me all the products we chatted about", it emailed a chair it had
 // only mentioned to say it was out of stock (and the visitor had moved on
-// from), left out the filing cabinet it had linked (a search result, so never
+// from; an out-of-stock product they still want may go, since its page now
+// shows the due date and a notify-me box), left out the filing cabinet it had linked (a search result, so never
 // recorded) and sent the desk without the options chosen. So every product
 // address in a reply the assistant sends is matched against what the tools
 // returned that turn and the chat's record (markLinked): those entries are

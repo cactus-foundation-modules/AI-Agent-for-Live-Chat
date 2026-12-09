@@ -18,13 +18,14 @@ vi.mock('../emails', () => ({
   MAX_LINKS_PER_EMAIL: 5,
 }))
 vi.mock('../order-request', () => ({ raiseOrderRequest: vi.fn(async () => ({ ok: true, raised: true })) }))
+vi.mock('../restock-alert', () => ({ takeRestockAlert: vi.fn(async () => ({ ok: true })) }))
 vi.mock('../quote', () => ({ MAX_QUOTE_LINES: 100, saveChatQuote: vi.fn(async () => ({ ok: true })) }))
 vi.mock('../visitor-history', () => ({ visitorHistory: vi.fn(async () => ({ items: [], openRequests: [], matchedOn: 0 })) }))
 vi.mock('../shop/faq-queries', () => ({ lookupFaqs: vi.fn() }))
 vi.mock('../shop/payment-queries', () => ({ paymentInfo: vi.fn() }))
 vi.mock('../shop/postcode-delivery', () => ({ deliveryToPostcode: vi.fn(async () => ({ ok: true, delivers: true })) }))
 vi.mock('../shop/product-queries', () => ({ findBySku: vi.fn(), getProductDetail: vi.fn(), listTopCategories: vi.fn(), searchProducts: vi.fn() }))
-vi.mock('../shop/site-content', () => ({ productReviews: vi.fn(), searchGuides: vi.fn(), searchPages: vi.fn() }))
+vi.mock('../shop/site-content', () => ({ productReviews: vi.fn(), searchGuides: vi.fn(), searchPages: vi.fn(), shopReviews: vi.fn(), socialProfiles: vi.fn(async () => []) }))
 vi.mock('@/modules/chat/lib/responder-api', () => ({ askForColleague: vi.fn() }))
 vi.mock('../conversations', () => ({ enterWaiting: vi.fn(), setCallbackWanted: vi.fn() }))
 vi.mock('../handover', () => ({ scheduleHandoverCheck: vi.fn() }))
@@ -44,7 +45,7 @@ const ORDER = [
   'search_products', 'find_by_sku', 'get_product', 'list_categories', 'get_faqs', 'get_payment_info',
   'lookup_order', 'list_my_orders', 'email_order_link', 'email_summary', 'get_visitor_history',
   'search_pages', 'check_delivery_postcode', 'get_reviews', 'search_guides', 'raise_order_request', 'save_quote',
-  'send_text', 'choose_delivery', 'get_shop_reviews',
+  'send_text', 'choose_delivery', 'get_shop_reviews', 'notify_back_in_stock', 'get_social_links',
 ]
 
 describe('the tool list', () => {
@@ -58,7 +59,7 @@ describe('the tool list', () => {
   })
 
   it('appends new tools at the very end, so the cached start is unchanged', () => {
-    expect(TOOLS.slice(-3).map((tool) => tool.name)).toEqual(['send_text', 'choose_delivery', 'get_shop_reviews'])
+    expect(TOOLS.slice(-3).map((tool) => tool.name)).toEqual(['get_shop_reviews', 'notify_back_in_stock', 'get_social_links'])
   })
 
   it('shows the model a JSON schema for each, and the Notes panel words for each', () => {

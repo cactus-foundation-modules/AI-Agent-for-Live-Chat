@@ -38,7 +38,7 @@ export const HANDOVER_WAIT_MAX_SECONDS = 1800
 
 export const ASSISTANT_NAME_MAX = 40
 export const BUSINESS_NAME_MAX = 120
-export const EXTRA_INSTRUCTIONS_MAX = 8000
+export const EXTRA_INSTRUCTIONS_MAX = 12000
 /** A signature longer than this is not a signature. */
 export const EMAIL_SIGNATURE_MAX = 4000
 

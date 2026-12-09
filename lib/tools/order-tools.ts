@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { checkOrder, myOrders } from '../order-checks'
 import { emailChatSummary, emailOrderLink, notAgreedResult, visitorAgreement, MAX_LINKS_PER_EMAIL, MAX_PRODUCTS_PER_EMAIL } from '../emails'
 import { raiseOrderRequest } from '../order-request'
+import { takeRestockAlert } from '../restock-alert'
 import { MAX_QUOTE_LINES, saveChatQuote } from '../quote'
 import { MAX_TEXT_LINKS } from '../text-message'
 import { sendChatText } from '../texts'
@@ -345,5 +346,32 @@ export const sendTextTool = defineTool({
       productIds: args.product_ids ?? [],
       linkIds: args.link_ids ?? [],
     })
+  },
+})
+
+export const notifyBackInStockTool = defineTool({
+  name: 'notify_back_in_stock',
+  description: "Sign them up for the shop's own email that tells them when a sold-out product is back in stock, the same as the Notify me box on its page. Only for something get_product says is out of stock, and only once they have said yes to being told. Pass the exact variation id from matchingVariations where it has options (a product with no options uses its own id). Needs an email address they typed in this chat unless they gave one to the chat form.",
+  parameters: {
+    type: 'object',
+    properties: {
+      visitor_agreed: text(VISITOR_AGREED),
+      product_id: text('The exact variation id, or the product id for a product with no options.'),
+      email: text('The email address exactly as they typed it in this chat. Omit only if they gave one to the chat form.'),
+    },
+    required: ['visitor_agreed', 'product_id'],
+    additionalProperties: false,
+  },
+  input: z.object({
+    visitor_agreed: AgreedField,
+    product_id: z.string().trim().min(1).max(100),
+    email: z.string().trim().max(320).optional(),
+  }),
+  summarise: (_args, result) => (result?.ok === true ? 'alert taken' : 'no alert'),
+  async handler(ctx, args) {
+    if (!visitorAgreement(args.visitor_agreed)) {
+      return { ok: false, message: 'No alert has been set up. Do not say one was. Ask whether they would like an email when it is back in stock, and only once they say yes, call this again with their words in visitor_agreed.' }
+    }
+    return takeRestockAlert(ctx, { productId: args.product_id, email: blankToNull(args.email) })
   },
 })

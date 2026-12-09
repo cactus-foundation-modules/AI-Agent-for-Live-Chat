@@ -60,6 +60,8 @@ export const TOOL_WORDS: Record<string, string> = {
   send_text: 'Texted the visitor',
   choose_delivery: 'Recorded the delivery they chose',
   get_shop_reviews: 'Read the shop\'s reviews',
+  notify_back_in_stock: 'Set up a back in stock email',
+  get_social_links: 'Read the shop\'s social media links',
   spam_check: 'Spam check',
   not_genuine: 'Not-genuine follow-up',
 }

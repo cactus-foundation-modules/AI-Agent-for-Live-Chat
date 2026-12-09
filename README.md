@@ -72,6 +72,8 @@ In the order the model is shown them (append new ones at the end: the order is p
 | `search_guides` | Passages from the shop's articles. |
 | `raise_order_request` | Raises a cancellation, return or issue report on a checked order, with the chat's photos. |
 | `save_quote` | Saves the chosen products as a quote the shop emails (only with the Quotes module). |
+| `get_social_links` | The shop's social media pages, read from the Social Links blocks on its published layouts and pages. |
+| `notify_back_in_stock` | Signs the visitor up for the shop's own back-in-stock email for a sold-out product or variation, on their yes, to an address they typed. |
 | `send_text` | Texts a short note with the shop's own links, or a proved order's page, to the visitor's UK mobile (only with a texting module set up). |
 | `choose_delivery` | Records the delivery service the visitor chose for a product looked up in the chat, only one the shop offers for it, and hands back the product's address carrying it. |
 

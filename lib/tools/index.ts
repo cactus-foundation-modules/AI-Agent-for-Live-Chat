@@ -5,6 +5,7 @@ import {
   getVisitorHistoryTool,
   listMyOrdersTool,
   lookupOrderTool,
+  notifyBackInStockTool,
   raiseOrderRequestTool,
   saveQuoteTool,
   sendTextTool,
@@ -19,6 +20,7 @@ import {
   getProductTool,
   getReviewsTool,
   getShopReviewsTool,
+  getSocialLinksTool,
   listCategoriesTool,
   searchGuidesTool,
   searchPagesTool,
@@ -54,4 +56,6 @@ export const TOOLS: readonly RegisteredTool[] = [
   sendTextTool,
   chooseDeliveryTool,
   getShopReviewsTool,
+  notifyBackInStockTool,
+  getSocialLinksTool,
 ]

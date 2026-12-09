@@ -1,6 +1,6 @@
 {
   "name": "ai-agent-for-live-chat",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "tablePrefix": "aichat_",
   "notificationKinds": [
     {"id": "callback", "label": "Callback requests from the chat assistant", "description": "The chat assistant could not help a visitor and took their name and email so somebody can get back to them.", "dedupePrefix": "ai-agent-for-live-chat:callback:"},
@@ -10,7 +10,7 @@
   "requiresCoreVersion": "0.5.1908",
   "requiresModules": [
     {"name": "chat", "minVersion": "0.1.28"},
-    {"name": "shop", "minVersion": "0.1.542"},
+    {"name": "shop", "minVersion": "0.1.577"},
     {"name": "unified-inbox", "minVersion": "0.1.152"},
     {"name": "ai", "minVersion": "0.1.0"}
   ],

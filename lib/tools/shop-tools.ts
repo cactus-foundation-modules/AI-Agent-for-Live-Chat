@@ -20,7 +20,7 @@ import { lookupFaqs } from '../shop/faq-queries'
 import { paymentInfo } from '../shop/payment-queries'
 import { deliveryToPostcode } from '../shop/postcode-delivery'
 import { findBySku, getProductDetail, listTopCategories, searchProducts, variationIdsOf } from '../shop/product-queries'
-import { productReviews, searchGuides, searchPages, shopReviews, type Passage } from '../shop/site-content'
+import { productReviews, searchGuides, searchPages, shopReviews, socialProfiles, type Passage } from '../shop/site-content'
 import { defineTool, type ToolContext, type ToolParameters } from './registry'
 
 // ---------------------------------------------------------------------------
@@ -95,6 +95,8 @@ function writtenPassage(passage: Passage): Record<string, unknown> {
     source: passage.source,
     heading: passage.heading,
     text: passage.text,
+    ...(passage.author ? { author: passage.author } : {}),
+    ...(passage.published ? { published: passage.published } : {}),
     ...(passage.page ? { pageUrl: passage.page.url, pageLinkId: passage.page.id } : {}),
     ...(passage.links ? { links: passage.links.map((link) => ({ id: link.id, label: link.label, url: link.url })) } : {}),
   }
@@ -377,7 +379,7 @@ export const getShopReviewsTool = defineTool({
 
 export const searchGuidesTool = defineTool({
   name: 'search_guides',
-  description: "Search the shop's own articles and buying guides for advice, such as 'chair for back pain', 'standing desk height' or 'mesh or fabric'. Returns up to three passages with the article they come from, its address and the links written in each.",
+  description: "Search the shop's own blog: its articles, buying guides and news posts, such as 'chair for back pain', 'standing desk height' or 'christmas last order dates'. The blog is where the shop publishes dates and notices (holiday ordering deadlines, closures, opening hours over a holiday), so search it as well as get_faqs and search_pages for any question about a date, deadline, holiday or closure. Returns up to three passages, each with the article it comes from, its author, the day it was published, its address and the links written in each.",
   parameters: {
     type: 'object',
     properties: { query: text("The visitor's question in a few plain words.") },
@@ -388,8 +390,21 @@ export const searchGuidesTool = defineTool({
   async handler(_ctx, args) {
     const passages = await searchGuides(args.query)
     return passages.length > 0
-      ? { ok: true, passages: passages.map(writtenPassage), note: `Give the gist in a sentence or two, as the shop's own advice ("our guide on mesh chairs says..."), then suggest products if it fits. ${LINKS_NOTE}` }
+      ? { ok: true, passages: passages.map(writtenPassage), note: `Give the gist in a sentence or two, as the shop's own advice ("our guide on mesh chairs says..."), then suggest products if it fits. Asked who wrote an article, give its author. For dates and deadlines, use the newest article (published) and never give a date that has already passed as if it were still to come. ${LINKS_NOTE}` }
       : { ok: false, message: 'The shop has no article on that. Answer from the products instead, or say you cannot see it.' }
+  },
+})
+
+export const getSocialLinksTool = defineTool({
+  name: 'get_social_links',
+  description: "The shop's own social media pages (Facebook, LinkedIn, Instagram and so on), as its website links to them. Use when they ask for the shop's social media, or for one by name.",
+  parameters: NO_ARGS,
+  input: z.object({}),
+  async handler() {
+    const profiles = await socialProfiles()
+    return profiles.length > 0
+      ? { ok: true, pages: profiles.map((profile) => ({ platform: profile.platform, url: profile.link.url, linkId: profile.link.id })), note: 'Write the address of the one they asked for out in full, as given.' }
+      : { ok: false, message: 'The shop\'s website does not link to any social media pages. Say you cannot see one; never guess an address.' }
   },
 })
 
