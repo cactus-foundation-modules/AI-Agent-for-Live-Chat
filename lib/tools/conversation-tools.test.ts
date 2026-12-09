@@ -29,7 +29,7 @@ beforeEach(() => vi.clearAllMocks())
 describe('hand_to_colleague', () => {
   it('with somebody online: asks for a colleague, starts the clock and tells the model what to say', async () => {
     const c = ctx()
-    const done = await dispatchTool(TOOLS, 'hand_to_colleague', '{"reason":"wants a person"}', c)
+    const done = await dispatchTool(TOOLS, 'hand_to_colleague', '{"reason":"wants to change the delivery address on an order"}', c)
     expect(done.ok).toBe(true)
     expect(chat.askForColleague).toHaveBeenCalledWith('c1')
     expect(db.enterWaiting).toHaveBeenCalledWith('c1', 180)
@@ -39,7 +39,7 @@ describe('hand_to_colleague', () => {
   })
 
   it('with nobody in: hands nothing over, owes nothing, and has the model offer a callback once', async () => {
-    const done = await dispatchTool(TOOLS, 'hand_to_colleague', '{"reason":"x"}', ctx({ online: false }))
+    const done = await dispatchTool(TOOLS, 'hand_to_colleague', '{"reason":"a refund for a damaged desk"}', ctx({ online: false }))
     expect(done.ok).toBe(false)
     expect(done.result.nobodyIn).toBe(true)
     expect(chat.askForColleague).not.toHaveBeenCalled()
@@ -53,6 +53,38 @@ describe('hand_to_colleague', () => {
   it('does not ask twice', async () => {
     await dispatchTool(TOOLS, 'hand_to_colleague', '{"reason":"x"}', ctx({}, 'waiting'))
     expect(chat.askForColleague).not.toHaveBeenCalled()
+  })
+})
+
+describe('a request for a person that does not say what it is about', () => {
+  // Learned live: "I'd like to speak to someone about a potential order" went
+  // straight to a callback, when the assistant could have helped there and then.
+  const vague = 'I\'d like to speak to someone about a potential order'
+
+  it('hand_to_colleague refuses once and has the model ask what it is about', async () => {
+    const done = await dispatchTool(TOOLS, 'hand_to_colleague', '{"reason":"visitor wants to speak to someone about a potential order"}', ctx({ visitorText: vague }))
+    expect(done.ok).toBe(false)
+    expect(chat.askForColleague).not.toHaveBeenCalled()
+    expect(String(done.result.message)).toMatch(/ask what it is about/)
+  })
+
+  it('save_callback refuses once too, even with the visitor\'s yes', async () => {
+    const done = await dispatchTool(TOOLS, 'save_callback', '{"visitor_agreed":"yes please","email":"sam@example.com","about":"wants a callback"}', ctx({ visitorText: `${vague}\nyes please` }))
+    expect(done.ok).toBe(false)
+    expect(callbacks.saveCallback).not.toHaveBeenCalled()
+  })
+
+  it('goes through once the assistant has asked and they still want a person', async () => {
+    const asked = ctx({ visitorText: 'I want a human\njust get me a human' })
+    asked.row.toolLog = [{ tool: 'hand_to_colleague', at: '2026-12-09T12:00:00Z', ms: 1, args: 'reason: wants a human', ok: false }]
+    const done = await dispatchTool(TOOLS, 'hand_to_colleague', '{"reason":"wants a human"}', asked)
+    expect(done.ok).toBe(true)
+    expect(chat.askForColleague).toHaveBeenCalledWith('c1')
+  })
+
+  it('goes through when the visitor already said what it is about', async () => {
+    const done = await dispatchTool(TOOLS, 'hand_to_colleague', '{"reason":"wants a person"}', ctx({ visitorText: 'my order 10234 arrived with a broken leg, I want a person' }))
+    expect(done.ok).toBe(true)
   })
 })
 
@@ -85,7 +117,7 @@ describe('save_callback', () => {
   })
 
   it('asks for an address only when none is on file', async () => {
-    const done = await dispatchTool(TOOLS, 'save_callback', '{"visitor_agreed":"yes please","about":"x"}', ctx({ visitorText: 'yes please' }))
+    const done = await dispatchTool(TOOLS, 'save_callback', '{"visitor_agreed":"yes please","about":"A quote for ten desks"}', ctx({ visitorText: 'yes please' }))
     expect(done.ok).toBe(false)
     expect(String(done.result.message)).toMatch(/no email address on file/)
     expect(callbacks.saveCallback).not.toHaveBeenCalled()

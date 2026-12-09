@@ -5,6 +5,7 @@ import { isPlausibleEmail, visitorTyped } from '../contact-text'
 import { enterWaiting, setCallbackWanted } from '../conversations'
 import { scheduleHandoverCheck } from '../handover'
 import { recordUnanswered } from '../unanswered'
+import { ASK_WHAT_ABOUT, saysWhatAbout } from '../contact-topic'
 import { defineTool, type ToolContext } from './registry'
 
 // ---------------------------------------------------------------------------
@@ -28,6 +29,14 @@ import { defineTool, type ToolContext } from './registry'
 
 export { visitorTyped }
 
+/** A request for a person goes through when it says what it is about (in the
+ *  reason, or anywhere the visitor has typed in this chat), or once the
+ *  assistant has already tried once and been told to ask (lib/contact-topic.ts). */
+function topicKnown(ctx: ToolContext, reason: string): boolean {
+  if (saysWhatAbout(reason) || saysWhatAbout(ctx.visitorText)) return true
+  return ctx.row.toolLog.some((entry) => entry.tool === 'hand_to_colleague' || entry.tool === 'save_callback')
+}
+
 /** The contact details already held for whoever is chatting, best first: the
  *  chat's own contact box, their signed-in account, then the address on an
  *  order they proved in this chat (one address only: with several, they are
@@ -45,7 +54,7 @@ async function contactOnFile(ctx: ToolContext): Promise<{ email: string; name: s
 
 export const handToColleague = defineTool({
   name: 'hand_to_colleague',
-  description: 'Ask a colleague (a person at the shop) to take over this chat. Use it only when the visitor asks for a person, or needs something only a person can do (change an order, decide a refund, agree a discount). Never because they are unhappy with an answer of yours: check again with your tools and give the right answer instead. The result tells you what to say next.',
+  description: 'Ask a colleague (a person at the shop) to take over this chat. Use it only when the visitor insists on a person (they still want one after you offered to help, or say they want a real person and not a digital assistant), or needs something only a person can do (change an order, decide a refund, agree a discount). "Can I speak to someone about X" is not a reason on its own: if you can help with X, say so and ask what they need. Never call it before you have asked what it is about: a reason that only says they want a person is refused once. Never because they are unhappy with an answer of yours: check again with your tools and give the right answer instead. The result tells you what to say next.',
   parameters: {
     type: 'object',
     properties: {
@@ -56,11 +65,12 @@ export const handToColleague = defineTool({
   },
   input: z.object({ reason: z.string().trim().min(1).max(300) }),
   summarise: (args) => `reason: ${args.reason}`,
-  guidance: 'If the visitor asks for a person, call hand_to_colleague. If they are unhappy because you got something wrong, say sorry once and put it right with your tools (search again, check the options again); do not fetch a colleague or offer a callback for that.',
-  async handler(ctx) {
+  guidance: 'If the visitor asks to speak to someone about something you can help with, say you can help and ask what they need; call hand_to_colleague only if they still want a person after that, or need something only a person can do. If they are unhappy because you got something wrong, say sorry once and put it right with your tools (search again, check the options again); do not fetch a colleague or offer a callback for that.',
+  async handler(ctx, args) {
     if (ctx.row.state === 'waiting' || ctx.effects.handedOver) {
       return { ok: true, message: 'A colleague has already been asked to pick this chat up. Tell the visitor they will be with them shortly; do not promise a time.' }
     }
+    if (!topicKnown(ctx, args.reason)) return { ok: false, message: ASK_WHAT_ABOUT }
     if (!ctx.online) {
       return {
         ok: false,
@@ -128,6 +138,7 @@ export const saveCallbackTool = defineTool({
         message: 'Nothing was saved and nothing has been passed on: do not say it has. A callback is only saved when the visitor asked for one or said yes to your offer, in their own words. If they have not, carry on helping without offering one again.',
       }
     }
+    if (!topicKnown(ctx, args.about)) return { ok: false, saved: false, message: ASK_WHAT_ABOUT }
     const onFile = args.email ? null : await contactOnFile(ctx)
     const email = args.email || onFile?.email || ''
     if (!email) {
